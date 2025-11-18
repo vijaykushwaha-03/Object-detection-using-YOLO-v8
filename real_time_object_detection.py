@@ -1,201 +1,344 @@
-# How to run?: python real_time_object_detection.py --prototxt MobileNetSSD_deploy.prototxt.txt --model MobileNetSSD_deploy.caffemodel
-# python real_time.py --prototxt MobileNetSSD_deploy.prototxt.txt --model MobileNetSSD_deploy.caffemodel
+"""
+Real-Time Object Detection using YOLOv8
+=======================================
+Modern implementation using Ultralytics YOLO (latest stable version).
 
-# import packages
-from imutils.video import VideoStream
-from imutils.video import FPS
-import numpy as np
+Features:
+- Detects 80 COCO classes (person, car, phone, laptop, keyboard, mouse, etc.)
+- Real-time webcam processing with FPS tracking
+- Configurable confidence threshold and camera selection
+- Office mode: filter to show only office-related objects
+
+NOTE: 'pen' is NOT a COCO class. To detect pens, you need custom training.
+
+Usage Examples:
+    # Basic usage (all objects, default camera)
+    python real_time_object_detection.py
+
+    # Office objects only, custom camera, higher confidence
+    python real_time_object_detection.py --office-mode --camera 1 --confidence 0.5
+
+    # Use larger/more accurate model
+    python real_time_object_detection.py --model yolov8m.pt
+
+    # Show FPS counter on screen
+    python real_time_object_detection.py --show-fps
+"""
+
 import argparse
-import imutils
 import time
 import cv2
+from imutils.video import VideoStream, FPS
+from ultralytics import YOLO
 
-# construct the argument parse and parse the arguments
-ap = argparse.ArgumentParser()
-ap.add_argument("-p", "--prototxt", required=True,
-	help="path to Caffe 'deploy' prototxt file")
-ap.add_argument("-m", "--model", required=True,
-	help="path to Caffe pre-trained model")
-ap.add_argument("-c", "--confidence", type=float, default=0.2,
-	help="minimum probability to filter weak predictions")
-args = vars(ap.parse_args())
 
-# Arguments used here:
-# prototxt = MobileNetSSD_deploy.prototxt.txt (required)
-# model = MobileNetSSD_deploy.caffemodel (required)
-# confidence = 0.2 (default)
+# =================================================================
+# CONFIGURATION: Office Object Mapping
+# =================================================================
+# Subset of COCO-80 classes commonly found in office environments.
+# Maps YOLO class names to display-friendly labels.
+OFFICE_OBJECTS = {
+	"person": "Person",
+	"cell phone": "Phone",
+	"laptop": "Laptop",
+	"mouse": "Mouse",
+	"keyboard": "Keyboard",
+	"book": "Book/Notebook",
+	"chair": "Chair",
+	"couch": "Sofa",
+	"potted plant": "Plant",
+	"bottle": "Bottle",
+	"cup": "Cup",
+	"tv": "Monitor/TV",
+	"remote": "Remote",
+	"clock": "Clock",
+	"vase": "Vase",
+	"scissors": "Scissors",
+	"backpack": "Backpack",
+}
 
-# SSD (Single Shot MultiBox Detector) is a popular algorithm in object detection
-# It has no delegated region proposal network and predicts the boundary boxes and the classes directly from feature maps in one single pass
-# To improve accuracy, SSD introduces: small convolutional filters to predict object classes and offsets to default boundary boxes
-# Mobilenet is a convolution neural network used to produce high-level features
 
-# SSD is designed for object detection in real-time
-# The SSD object detection composes of 2 parts: Extract feature maps, and apply convolution filters to detect objects
+# =================================================================
+# ARGUMENT PARSING
+# =================================================================
+def parse_arguments():
+	"""Parse command-line arguments for detection configuration."""
+	ap = argparse.ArgumentParser(
+		description="Real-time object detection with YOLOv8",
+		formatter_class=argparse.ArgumentDefaultsHelpFormatter
+	)
+	
+	ap.add_argument(
+		"-m", "--model",
+		default="yolov8n.pt",
+		help="YOLO model file: yolov8n (fastest), yolov8s, yolov8m, yolov8l, yolov8x (most accurate)"
+	)
+	
+	ap.add_argument(
+		"-c", "--confidence",
+		type=float,
+		default=0.25,
+		help="Minimum confidence threshold (0.0-1.0) to display detections"
+	)
+	
+	ap.add_argument(
+		"--camera",
+		type=int,
+		default=0,
+		help="Camera device index (0=built-in webcam, 1+=external cameras)"
+	)
+	
+	ap.add_argument(
+		"--office-mode",
+		action="store_true",
+		help="Enable office mode: only show office-related objects from predefined list"
+	)
+	
+	ap.add_argument(
+		"--width",
+		type=int,
+		default=640,
+		help="Frame width for processing (smaller=faster, larger=more accurate)"
+	)
+	
+	ap.add_argument(
+		"--show-fps",
+		action="store_true",
+		help="Display FPS counter overlay on video frame"
+	)
+	
+	return vars(ap.parse_args())
 
-# Let's start by initialising the list of the 21 class labels MobileNet SSD was trained to.
-# Each prediction composes of a boundary box and 21 scores for each class (one extra class for no object),
-# and we pick the highest score as the class for the bounded object
-CLASSES = ["aeroplane", "background", "bicycle", "bird", "boat",
-           "bottle", "bus", "car", "cat", "chair", "cow", "diningtable",
-           "dog", "horse", "motorbike", "person", "pottedplant", "sheep",
-           "sofa", "train", "tvmonitor"]
 
-# Assigning random colors to each of the classes
-COLORS = np.random.uniform(0, 255, size=(len(CLASSES), 3))
+# =================================================================
+# MAIN FUNCTION
+# =================================================================
+def main():
+	"""Main execution function for real-time object detection."""
+	
+	# Parse command-line arguments
+	args = parse_arguments()
+	
+	print("=" * 70)
+	print("YOLO Real-Time Object Detection")
+	print("=" * 70)
+	print(f"Model: {args['model']}")
+	print(f"Confidence Threshold: {args['confidence']}")
+	print(f"Camera Index: {args['camera']}")
+	print(f"Office Mode: {'ENABLED (filtered)' if args['office_mode'] else 'DISABLED (all objects)'}")
+	print(f"Frame Width: {args['width']}px")
+	print("=" * 70)
+	
+	# =====================================================================
+	# STEP 1: Load YOLO Model
+	# =====================================================================
+	print(f"\n[INFO] Loading YOLO model '{args['model']}'...")
+	try:
+		# Initialize YOLOv8 model (auto-downloads if not present)
+		model = YOLO(args["model"])
+		print(f"[INFO] Model loaded successfully!")
+		print(f"[INFO] Total classes available: {len(model.names)}")
+		
+		if args["office_mode"]:
+			print(f"[INFO] Office mode: filtering to {len(OFFICE_OBJECTS)} relevant classes")
+		
+	except Exception as e:
+		print(f"[ERROR] Failed to load model: {e}")
+		return
+	
+	# =====================================================================
+	# STEP 2: Initialize Video Stream
+	# =====================================================================
+	print(f"\n[INFO] Starting video stream from camera {args['camera']}...")
+	print("[INFO] Warming up camera (2 seconds)...")
+	
+	try:
+		# Start threaded video stream for better performance
+		vs = VideoStream(src=args["camera"]).start()
+		time.sleep(2.0)  # Allow camera sensor to warm up
+		print("[INFO] Camera ready!")
+	except Exception as e:
+		print(f"[ERROR] Failed to start camera: {e}")
+		print("[TIP] Try a different --camera index (0, 1, 2...)")
+		return
+	
+	# Initialize FPS counter to measure performance
+	fps_counter = FPS().start()
+	frame_count = 0
+	start_time = time.time()  # Track time for FPS calculation
+	
+	print("\n" + "=" * 70)
+	print("DETECTION ACTIVE - Press 'q' to quit")
+	print("=" * 70 + "\n")
+	
+	# =====================================================================
+	# STEP 3: Main Processing Loop
+	# =====================================================================
+	try:
+		while True:
+			# Read frame from video stream
+			frame = vs.read()
+			
+			if frame is None:
+				print("[WARNING] Failed to grab frame. Retrying...")
+				continue
+			
+			# Resize frame for consistent processing
+			original_height, original_width = frame.shape[:2]
+			if original_width != args["width"]:
+				scale = args["width"] / original_width
+				new_height = int(original_height * scale)
+				frame = cv2.resize(frame, (args["width"], new_height))
+			
+			frame_count += 1
+			
+			# =============================================================
+			# STEP 4: YOLO Inference
+			# =============================================================
+			# Run YOLO detection on current frame
+			# verbose=False suppresses per-frame console output
+			results = model.predict(
+				frame,
+				conf=args["confidence"],
+				verbose=False
+			)
+			
+			# =============================================================
+			# STEP 5: Process Detections and Draw Bounding Boxes
+			# =============================================================
+			for result in results:
+				boxes = result.boxes
+				
+				if boxes is None:
+					continue
+				
+				for box in boxes:
+					# Extract class information
+					cls_id = int(box.cls[0])
+					class_name = model.names[cls_id]
+					confidence = float(box.conf[0])
+					
+					# Apply office mode filter if enabled
+					if args["office_mode"] and class_name not in OFFICE_OBJECTS:
+						continue  # Skip non-office objects
+					
+					# Get display label (mapped or original)
+					if args["office_mode"] and class_name in OFFICE_OBJECTS:
+						display_label = OFFICE_OBJECTS[class_name]
+					else:
+						display_label = class_name.title()
+					
+					# Extract bounding box coordinates (xyxy format)
+					x1, y1, x2, y2 = box.xyxy[0].cpu().numpy().astype(int)
+					
+					# Create label text with confidence percentage
+					label = f"{display_label}: {confidence * 100:.1f}%"
+					
+					# =====================================================
+					# Draw bounding box and label
+					# =====================================================
+					# Choose color: Green for office objects, Orange for others
+					color = (0, 255, 0) if args["office_mode"] else (255, 140, 0)
+					
+					# Draw rectangle around detected object
+					cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
+					
+					# Calculate label background dimensions
+					(label_width, label_height), baseline = cv2.getTextSize(
+						label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 2
+					)
+					
+					# Position label above box (or below if too close to top edge)
+					label_y = y1 - 10 if y1 - 10 > label_height else y1 + label_height + 10
+					
+					# Draw filled rectangle background for label text
+					cv2.rectangle(
+						frame,
+						(x1, label_y - label_height - baseline),
+						(x1 + label_width, label_y + baseline),
+						color,
+						-1  # Filled rectangle
+					)
+					
+					# Draw label text in white
+					cv2.putText(
+						frame,
+						label,
+						(x1, label_y),
+						cv2.FONT_HERSHEY_SIMPLEX,
+						0.5,
+						(255, 255, 255),  # White text
+						2
+					)
+			
+			# =============================================================
+			# STEP 6: Display FPS Counter (Optional)
+			# =============================================================
+			if args["show_fps"]:
+				# Calculate current FPS using elapsed time
+				elapsed = time.time() - start_time
+				current_fps = frame_count / elapsed if elapsed > 0 else 0
+				
+				# Draw FPS in top-left corner
+				fps_text = f"FPS: {current_fps:.1f}"
+				cv2.putText(
+					frame,
+					fps_text,
+					(10, 30),
+					cv2.FONT_HERSHEY_SIMPLEX,
+					0.7,
+					(0, 255, 255),  # Yellow text
+					2
+				)
+			
+			# =============================================================
+			# STEP 7: Display Frame
+			# =============================================================
+			cv2.imshow("YOLO Real-Time Object Detection", frame)
+			
+			# =============================================================
+			# STEP 8: Handle Keyboard Input
+			# =============================================================
+			# Wait 1ms for key press; exit if 'q' is pressed
+			key = cv2.waitKey(1) & 0xFF
+			if key == ord('q'):
+				print("\n[INFO] 'q' key pressed. Exiting...")
+				break
+			
+			# Update FPS counter
+			fps_counter.update()
+	
+	except KeyboardInterrupt:
+		print("\n[INFO] Keyboard interrupt detected. Exiting...")
+	
+	except Exception as e:
+		print(f"\n[ERROR] Unexpected error: {e}")
+		import traceback
+		traceback.print_exc()
+	
+	finally:
+		# =================================================================
+		# STEP 9: Cleanup and Display Statistics
+		# =================================================================
+		fps_counter.stop()
+		
+		print("\n" + "=" * 70)
+		print("SESSION STATISTICS")
+		print("=" * 70)
+		print(f"Total Frames Processed: {frame_count}")
+		print(f"Elapsed Time: {fps_counter.elapsed():.2f} seconds")
+		print(f"Average FPS: {fps_counter.fps():.2f}")
+		print("=" * 70)
+		
+		# Release resources
+		cv2.destroyAllWindows()
+		vs.stop()
+		
+		print("\n[INFO] Cleanup complete. Goodbye!")
 
-# COLORS: a list of 21 R,G,B values, like ['101.097383   172.34857188 111.84805346'] for each label
-# length of COLORS = length of CLASSES = 21
 
-# load our serialized model
-# The model from Caffe: MobileNetSSD_deploy.prototxt.txt; MobileNetSSD_deploy.caffemodel;
-print("[INFO] loading model...")
-net = cv2.dnn.readNetFromCaffe(args["prototxt"], args["model"])
-# print(net)
-# <dnn_Net 0x128ce1310>
-
-# initialize the video stream,
-# and initialize the FPS counter
-print("[INFO] starting video stream...")
-vs = VideoStream(src=0).start()
-# warm up the camera for a couple of seconds
-time.sleep(2.0)
-
-# FPS: used to compute the (approximate) frames per second
-# Start the FPS timer
-fps = FPS().start()
-
-# OpenCV provides two functions to facilitate image preprocessing for deep learning classification: cv2.dnn.blobFromImage and cv2.dnn.blobFromImages. Here we will use cv2.dnn.blobFromImage
-# These two functions perform: Mean subtraction, Scaling, and optionally channel swapping
-
-# Mean subtraction is used to help combat illumination changes in the input images in our dataset. We can therefore view mean subtraction as a technique used to aid our Convolutional Neural Networks
-# Before we even begin training our deep neural network, we first compute the average pixel intensity across all images in the training set for each of the Red, Green, and Blue channels.
-# we end up with three variables: mu_R, mu_G, and mu_B (3-tuple consisting of the mean of the Red, Green, and Blue channels)
-# For example, the mean values for the ImageNet training set are R=103.93, G=116.77, and B=123.68
-# When we are ready to pass an image through our network (whether for training or testing), we subtract the mean, \mu, from each input channel of the input image:
-# R = R - mu_R
-# G = G - mu_G
-# B = B - mu_B
-
-# We may also have a scaling factor, \sigma, which adds in a normalization:
-# R = (R - mu_R) / sigma
-# G = (G - mu_G) / sigma
-# B = (B - mu_B) / sigma
-
-# The value of \sigma may be the standard deviation across the training set (thereby turning the preprocessing step into a standard score/z-score)
-# sigma may also be manually set (versus calculated) to scale the input image space into a particular range — it really depends on the architecture, how the network was trained
-
-# cv2.dnn.blobFromImage creates 4-dimensional blob from image. Optionally resizes and crops image from center, subtract mean values, scales values by scalefactor, swap Blue and Red channels
-# a blob is just an image(s) with the same spatial dimensions (width and height), same depth (number of channels), that have all be preprocessed in the same manner
-
-# Consider the video stream as a series of frames. We capture each frame based on a certain FPS, and loop over each frame
-# loop over the frames from the video stream
-while True:
-	# grab the frame from the threaded video stream and resize it to have a maximum width of 400 pixels
-	# vs is the VideoStream
-	frame = vs.read()
-	frame = imutils.resize(frame, width=400)
-	print(frame.shape) # (225, 400, 3)
-	# grab the frame dimensions and convert it to a blob
-	# First 2 values are the h and w of the frame. Here h = 225 and w = 400
-	(h, w) = frame.shape[:2]
-	# Resize each frame
-	resized_image = cv2.resize(frame, (300, 300))
-	# Creating the blob
-	# The function:
-	# blob = cv2.dnn.blobFromImage(image, scalefactor=1.0, size, mean, swapRB=True)
-	# image: the input image we want to preprocess before passing it through our deep neural network for classification
-	# mean:
-	# scalefactor: After we perform mean subtraction we can optionally scale our images by some factor. Default = 1.0
-	# scalefactor  should be 1/sigma as we're actually multiplying the input channels (after mean subtraction) by scalefactor (Here 1/127.5)
-	# swapRB : OpenCV assumes images are in BGR channel order; however, the 'mean' value assumes we are using RGB order.
-	# To resolve this discrepancy we can swap the R and B channels in image  by setting this value to 'True'
-	# By default OpenCV performs this channel swapping for us.
-
-	blob = cv2.dnn.blobFromImage(resized_image, (1/127.5), (300, 300), 127.5, swapRB=True)
-	# print(blob.shape) # (1, 3, 300, 300)
-	# pass the blob through the network and obtain the predictions and predictions
-	net.setInput(blob) # net = cv2.dnn.readNetFromCaffe(args["prototxt"], args["model"])
-	# Predictions:
-	predictions = net.forward()
-
-	# loop over the predictions
-	for i in np.arange(0, predictions.shape[2]):
-		# extract the confidence (i.e., probability) associated with the prediction
-		# predictions.shape[2] = 100 here
-		confidence = predictions[0, 0, i, 2]
-		# Filter out predictions lesser than the minimum confidence level
-		# Here, we set the default confidence as 0.2. Anything lesser than 0.2 will be filtered
-		if confidence > args["confidence"]:
-			# extract the index of the class label from the 'predictions'
-			# idx is the index of the class label
-			# E.g. for person, idx = 15, for chair, idx = 9, etc.
-			idx = int(predictions[0, 0, i, 1])
-			# then compute the (x, y)-coordinates of the bounding box for the object
-			box = predictions[0, 0, i, 3:7] * np.array([w, h, w, h])
-			# Example, box = [130.9669733   76.75442174 393.03834438 224.03566539]
-			# Convert them to integers: 130 76 393 224
-			(startX, startY, endX, endY) = box.astype("int")
-
-			# Get the label with the confidence score
-			label = "{}: {:.2f}%".format(CLASSES[idx], confidence * 100)
-			print("Object detected: ", label)
-			# Draw a rectangle across the boundary of the object
-			cv2.rectangle(frame, (startX, startY), (endX, endY),
-				COLORS[idx], 2)
-			y = startY - 15 if startY - 15 > 15 else startY + 15
-			# Put a text outside the rectangular detection
-			# Choose the font of your choice: FONT_HERSHEY_SIMPLEX, FONT_HERSHEY_PLAIN, FONT_HERSHEY_DUPLEX, FONT_HERSHEY_COMPLEX, FONT_HERSHEY_SCRIPT_COMPLEX, FONT_ITALIC, etc.
-			cv2.putText(frame, label, (startX, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, COLORS[idx], 2)
-
-	# show the output frame
-	cv2.imshow("Frame", frame)
-
-	# HOW TO STOP THE VIDEOSTREAM?
-	# Using cv2.waitKey(1) & 0xFF
-
-	# The waitKey(0) function returns -1 when no input is made
-	# As soon an event occurs i.e. when a button is pressed, it returns a 32-bit integer
-	# 0xFF represents 11111111, an 8 bit binary
-	# since we only require 8 bits to represent a character we AND waitKey(0) to 0xFF, an integer below 255 is always obtained
-	# ord(char) returns the ASCII value of the character which would be again maximum 255
-	# by comparing the integer to the ord(char) value, we can check for a key pressed event and break the loop
-	# ord("q") is 113. So once 'q' is pressed, we can write the code to break the loop
-	# Case 1: When no button is pressed: cv2.waitKey(1) is -1; 0xFF = 255; So -1 & 255 gives 255
-	# Case 2: When 'q' is pressed: ord("q") is 113; 0xFF = 255; So 113 & 255 gives 113
-
-	# Explaining bitwise AND Operator ('&'):
-	# The & operator yields the bitwise AND of its arguments
-	# First you convert the numbers to binary and then do a bitwise AND operation
-	# For example, (113 & 255):
-	# Binary of 113: 01110001
-	# Binary of 255: 11111111
-	# 113 & 255 = 01110001 (From the left, 1&1 gives 1, 0&1 gives 0, 0&1 gives 0,... etc.)
-	# 01110001 is the decimal for 113, which will be the output
-	# So we will basically get the ord() of the key we press if we do a bitwise AND with 255.
-	# ord() returns the unicode code point of the character. For e.g., ord('a') = 97; ord('q') = 113
-
-	# Now, let's code this logic (just 3 lines, lol)
-	key = cv2.waitKey(1) & 0xFF
-
-	# Press 'q' key to break the loop
-	if key == ord("q"):
-		break
-
-	# update the FPS counter
-	fps.update()
-
-# stop the timer
-fps.stop()
-
-# Display FPS Information: Total Elapsed time and an approximate FPS over the entire video stream
-print("[INFO] Elapsed Time: {:.2f}".format(fps.elapsed()))
-print("[INFO] Approximate FPS: {:.2f}".format(fps.fps()))
-
-# Destroy windows and cleanup
-cv2.destroyAllWindows()
-# Stop the video stream
-vs.stop()
-
-# In case you removed the opaque tape over your laptop cam, make sure you put them back on once finished ;)
-# YAYYYYYYYYYY WE ARE DONE!
+# =================================================================
+# ENTRY POINT
+# =================================================================
+if __name__ == "__main__":
+	main()

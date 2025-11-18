@@ -1,0 +1,14 @@
+# Dependencies for YOLO Real-Time Object Detection
+# ================================================
+
+# YOLO (Ultralytics) - Latest stable version
+ultralytics
+
+# OpenCV - Computer vision library (use contrib for GUI support)
+opencv-contrib-python
+
+# Imutils - Video stream utilities
+imutils
+
+# NumPy - Array processing (auto-installed with above packages)
+numpy

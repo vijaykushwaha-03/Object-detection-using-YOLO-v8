@@ -1,0 +1,39 @@
+# QUICK START GUIDE
+# ==================
+
+# Windows PowerShell Commands
+
+# 1. Activate virtual environment (if not already active)
+.\venv\Scripts\Activate.ps1
+
+# 2. Install dependencies (one-time setup)
+pip install -r requirements.txt
+
+# 3. Run the detector (basic usage)
+python real_time_object_detection.py
+
+# 4. Run with office mode (filters to office objects only)
+python real_time_object_detection.py --office-mode
+
+# 5. Run with FPS counter and higher confidence
+python real_time_object_detection.py --show-fps --confidence 0.4
+
+# 6. Use external camera (camera index 1)
+python real_time_object_detection.py --camera 1
+
+# 7. Use more accurate model (slower but better)
+python real_time_object_detection.py --model yolov8m.pt
+
+# 8. Recommended office setup
+python real_time_object_detection.py --office-mode --show-fps --confidence 0.3 --width 800
+
+# Controls:
+# - Press 'q' to quit
+# - The window will show detected objects with bounding boxes
+
+# Available models (from fastest to most accurate):
+# - yolov8n.pt (nano - fastest, 6MB)
+# - yolov8s.pt (small - fast, 22MB)
+# - yolov8m.pt (medium - balanced, 50MB)
+# - yolov8l.pt (large - slow, 84MB)
+# - yolov8x.pt (extra large - slowest, 131MB)
