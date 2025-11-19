@@ -1,0 +1,219 @@
+# YOLOv8 Self-Driving Car Traffic Signal Detection
+# .gitignore file
+
+# ==========================================
+# Python Environment
+# ==========================================
+# Virtual environment
+venv/
+env/
+ENV/
+.venv/
+*.virtualenv
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Distribution / packaging
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# ==========================================
+# YOLOv8 / Ultralytics Specific
+# ==========================================
+# Downloaded pre-trained models (can be re-downloaded)
+yolov8n.pt
+yolov8s.pt
+yolov8m.pt
+yolov8l.pt
+yolov8x.pt
+yolov5*.pt
+
+# Training outputs (IMPORTANT: Keep best.pt backed up separately!)
+runs/
+# If you want to keep best model, comment out the line above and use:
+# runs/*
+# !runs/detect/train/weights/best.pt
+
+# Ultralytics cache
+*.cache
+.ultralytics/
+
+# ==========================================
+# Dataset (OPTIONAL - Depends on your needs)
+# ==========================================
+# Uncomment if dataset is large and hosted elsewhere (e.g., Roboflow, cloud)
+# Self-Driving Cars.v6-version-4-prescan-416x416.yolov8/
+# OR exclude only images but keep labels and config:
+# Self-Driving Cars.v6-version-4-prescan-416x416.yolov8/train/images/
+# Self-Driving Cars.v6-version-4-prescan-416x416.yolov8/valid/images/
+# Self-Driving Cars.v6-version-4-prescan-416x416.yolov8/test/images/
+
+# Dataset cache files
+*.cache
+labels.cache
+
+# ==========================================
+# Video/Image Outputs
+# ==========================================
+# Output videos from webcam detection
+output.mp4
+output.avi
+*.mp4
+*.avi
+*.mov
+
+# Test images/screenshots
+test_output/
+screenshots/
+detections/
+
+# ==========================================
+# IDE / Editor
+# ==========================================
+# VS Code
+.vscode/
+*.code-workspace
+
+# PyCharm
+.idea/
+*.iml
+*.iws
+.idea_modules/
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+*.ipynb
+
+# Spyder
+.spyderproject
+.spyproject
+
+# Rope
+.ropeproject
+
+# ==========================================
+# OS Specific
+# ==========================================
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+*~
+.directory
+
+# ==========================================
+# Logs and Databases
+# ==========================================
+*.log
+*.sql
+*.sqlite
+*.db
+
+# ==========================================
+# Temporary Files
+# ==========================================
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# ==========================================
+# Testing
+# ==========================================
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.hypothesis/
+
+# ==========================================
+# Model Checkpoints (if training interrupted)
+# ==========================================
+# Keep last.pt for resuming training if needed
+# runs/detect/train/weights/last.pt
+
+# ==========================================
+# Qodo/AI Tools
+# ==========================================
+.qodo/
+
+# ==========================================
+# Git
+# ==========================================
+*.orig
+*.rej
+
+# ==========================================
+# Custom Output Directories
+# ==========================================
+experiments/
+results/
+predictions/
+visualizations/
+
+# ==========================================
+# Environment Variables
+# ==========================================
+.env
+.env.local
+.env.*.local
+
+# ==========================================
+# NOTES
+# ==========================================
+# IMPORTANT FILES TO KEEP IN GIT:
+# - train_model.py
+# - webcam_detection.py
+# - requirements.txt
+# - README.md
+# - data.yaml (dataset config)
+# - .gitignore
+#
+# LARGE FILES TO EXCLUDE:
+# - Pre-trained models (can re-download)
+# - Training outputs runs/ (except best.pt)
+# - Dataset images (if hosted elsewhere)
+# - Virtual environment venv/
+# - Video outputs
+#
+# BACKUP SEPARATELY:
+# - runs/detect/train/weights/best.pt (your trained model!)
+# - Important detection videos
